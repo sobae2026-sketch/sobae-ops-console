@@ -4,6 +4,7 @@ import organizations from './routes/organizations.js'
 import offices from './routes/offices.js'
 import onboarding from './routes/onboarding.js'
 import staff from './routes/staff.js'
+import backup, { backupAgent } from './routes/backup.js'
 import { requireAuth, type AuthVariables } from './auth/middleware.js'
 
 const app = new Hono<{ Variables: AuthVariables }>()
@@ -34,5 +35,8 @@ app.route('/api/organizations', organizations)
 app.route('/api/offices', offices)
 app.route('/api/onboarding', onboarding)
 app.route('/api/staff', staff)
+
+app.route('/api/backup', backup)
+app.route('/agent/backup', backupAgent)
 
 export default app

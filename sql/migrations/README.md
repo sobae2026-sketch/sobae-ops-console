@@ -76,3 +76,10 @@ runnerは、チェックサム、番号の欠番・重複、禁止SQL（`BEGIN`/
 - runnerを実行する`postgres`は、`sobae_onboarding_executor`へ`SET ROLE`できる必要がある（`alter … owner to`の条件。PostgreSQL 16以降のrole membershipのSETオプション）。環境によっては`ADMIN OPTION`のみで`SET`が無いことがある（2026-10-07のstaging親）。runnerの`init`/`migrate`/`plan`/`status`が事前に検査し、無ければ拒否する。付与（`grant sobae_onboarding_executor to postgres with inherit true, set true;`）はDBへの書き込みなので、承認を得て、runnerの外で実行する。本番展開の前提チェックリストにも含める
 - Data API（PostgREST）の公開スキーマに`console`を追加しない
 - `console`が参照する`public`の列（`organizations`の列など）を本体が変更・削除・型変更すると、ビュー・関数が壊れる。`v_organization_summary`は`id, name, management_number, status, contract_start_date, contract_end_date`に加えて、migration 11以降は`is_active`も参照する。本体との約束事として、適用後の監査で依存関係（`pg_depend`）を確認する
+
+## 10. 独立したバックアップ運用DB
+
+バックアップ制御の新しい系列は sql/backup-control/ にあり、この業務DB向け01〜13の系列と別です。
+既存の tools/migrate-safe/ は新系列を適用できません。現在は隔離試験と独立レビュー用であり、
+クラウド適用前に対象DB識別・専用適用runner・runtime LOGIN・初回操作者登録を正式化します。
+SQLを手動でクラウドへ適用する手順ではありません。詳細は ../backup-control/README.md を参照してください。
