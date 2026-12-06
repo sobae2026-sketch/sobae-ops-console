@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "serverOrigin": "https://console-backend.example.invalid",
+  "engineRoot": "C:\\dev\\sobae-works-investigation-sws\\backup_routine_plain_20261204_k1",
+  "enginePackageId": "routine-k1",
+  "engineManifestSha256": "d88fbe6e2be2d5233b2bf4a88221e0da571ecae4f48f10ad9f40f84343361316",
+  "databaseId": "b898ff74-5941-5a52-b6a9-814d886dd852",
+  "allowPlaintextException": false
+}

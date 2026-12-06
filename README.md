@@ -111,3 +111,9 @@ feature/*, fix/*
 - `feature → main` の直接マージは禁止
 - 流れ：`staging` → 分岐 → push → Vercel Preview確認 → `staging` へ統合 → 最終確認 → `main` へ統合 → Production反映
 - `main` への直接commit/push、force push、`git reset --hard`、履歴を書き換えるrebase は行わない
+
+## バックアップ運用画面（開発・レビュー用）
+
+登録PCから取得・KeePass保管を進める段階Aの実装は tools/backup-agent/README.md を参照してください。
+現時点では本番未有効化です。独立した運用DBの正式適用手順と、実Auth・実媒体・実KeePassでの通し試験が必要です。
+隔離復元・本番切替はこの画面から実行できません。
