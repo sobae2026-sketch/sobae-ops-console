@@ -84,6 +84,7 @@ Supabaseの業務DBへ接続する環境では、そのプロジェクトの公�
 
 - 設定すると、`DATABASE_URL` の `sslmode`（`disable`・`require`等）に関係なく、指定CAによる証明書検証とホスト名検証を行う。接続先は単一のDNSホスト名に限る（IPアドレス不可）。
 - PEMが不正なら `DATABASE_TLS_CA_INVALID`、ホスト指定が対象外なら `DATABASE_TLS_HOST_UNSUPPORTED` で接続しない。
+- 接続URLを解釈できない場合は `DATABASE_CONFIG_INVALID` で接続しない（URLやパスワードはログに残さない）。パスワード中の `@ , / ? #` などはパーセントエンコードする。回帰試験は `backend` で `node --import tsx --test tests/db-client.test.ts`（DB不要）。
 - 未設定（空）の場合は従来どおり接続URLの指定に従う。この場合の `sslmode=require` は証明書を検証しないので、Supabaseに接続する環境では必ず設定する。
 - 運用DB（バックアップ用）の `BACKUP_CONTROL_TLS_CA_PEM` とは別の設定で、相互に流用しない。
 
