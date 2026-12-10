@@ -1,0 +1,24 @@
+# Console専用の運用メタデータDB
+
+この系列は業務DBのConsole Migration 01〜13とは別です。sql/migrationsへ混ぜません。
+バックアップ/端末/ジョブはConsole専用Authプロジェクトの別スキーマに置きます。
+旧Console runnerは業務DB向けのため、この系列へ使いません。
+
+現在は隔離開発・独立レビュー用で、Staging/Productionへ適用していません。
+本番有効化には対象Authプロジェクト、専用DB識別、適用runner、最小権限接続、
+パスワード保管を確定し、正式な適用手順をレビューする必要があります。
+SQLを手動でクラウドへ流す手順ではありません。
+
+001は業務DBのマーカーが存在すれば停止し、auth.usersがないDBや既存初期化先も拒否します。
+既存オブジェクトの再定義や、既存Console executorの権限拡張はありません。
+APIはBACKUP_CONTROL_DATABASE_URLを使用し、sslmode=verify-fullとCA検証を要求します。
+BACKUP_CONTROL_PROJECT_REFはConsole AuthのSUPABASE_URLと一致させます。
+必要なら公開CAをBACKUP_CONTROL_TLS_CA_PEMに設定します。秘密鍵は設定しません。
+未設定なら新機能のみ503になり、既存の法人/事業所管理は従来どおりです。
+
+権限はoperatorsへ明示登録したAuth UUIDだけに付与します。
+初回ログインを自動管理者にはしません。
+runtime接続は非superuser・NOBYPASSRLS・APIロールのmembershipが必要です。
+直接表DMLを許可せず、DB routineで権限・単回claim・状態遷移を扱います。
+MFAは署名検証済みJWTのaalを渡し、変更操作でaal2を必須にします。
+本番の復元/切替や任意コマンド実行のAPIはありません。

@@ -264,3 +264,17 @@ export function inviteStaff(email: string) {
     body: { email },
   })
 }
+
+export interface BackupDevice { id:string;label:string;created_at:string;revoked_at:string|null }
+export interface BackupJob {
+ id:string;device_id:string;action:string;state:string;created_at:string;updated_at:string;expires_at:string
+ captured_at:string|null;bytes:number|null;runner_commit:string|null;failure_code:string|null
+}
+export interface BackupOverview {
+ capabilities:string[];capture_enabled:boolean;devices:BackupDevice[];jobs:BackupJob[]
+ rehearsal_enabled:boolean;production_cutover_enabled:boolean
+}
+export function fetchBackupOverview(){return request<BackupOverview>('/api/backup/overview')}
+export function issueBackupPairing(label:string){return request<{ticket:string;expires_in:number}>('/api/backup/pair',{method:'POST',body:{label}})}
+export function revokeBackupDevice(device_id:string){return request<{revoked:boolean}>('/api/backup/revoke',{method:'POST',body:{device_id}})}
+export function requestBackup(body:{device_id:string;request_id:string}){return request<{job_id:string;state:string;expires_at:string}>('/api/backup/jobs',{method:'POST',body})}

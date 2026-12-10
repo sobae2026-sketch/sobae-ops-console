@@ -78,6 +78,16 @@ npm run typecheck    # tsc --noEmit
 
   frontend側（Vite）はルート直下の `.env.local` を通常どおり読み込む。
 
+### 業務DBのTLS（`DATABASE_TLS_CA_PEM`）
+
+Supabaseの業務DBへ接続する環境では、そのプロジェクトの公開CA（Dashboard → Database Settings → SSL Configuration）を `DATABASE_TLS_CA_PEM` に設定する。
+
+- 設定すると、`DATABASE_URL` の `sslmode`（`disable`・`require`等）に関係なく、指定CAによる証明書検証とホスト名検証を行う。接続先は単一のDNSホスト名に限る（IPアドレス不可）。
+- PEMが不正なら `DATABASE_TLS_CA_INVALID`、ホスト指定が対象外なら `DATABASE_TLS_HOST_UNSUPPORTED` で接続しない。
+- 接続URLを解釈できない場合は `DATABASE_CONFIG_INVALID` で接続しない（URLやパスワードはログに残さない）。パスワード中の `@ , / ? #` などはパーセントエンコードする。回帰試験は `backend` で `node --import tsx --test tests/db-client.test.ts`（DB不要）。
+- 未設定（空）の場合は従来どおり接続URLの指定に従う。この場合の `sslmode=require` は証明書を検証しないので、Supabaseに接続する環境では必ず設定する。
+- 運用DB（バックアップ用）の `BACKUP_CONTROL_TLS_CA_PEM` とは別の設定で、相互に流用しない。
+
 ## Supabase
 
 認証（Auth）用のSupabaseプロジェクトとして `SOBAE-WORKS-CONSOLE-STAGING` が既に存在する。これは本体 Sobae_Works とは別の、Console専用プロジェクト（DBは共有しない。ログインアカウント／Auth設定のみ）。
@@ -111,3 +121,9 @@ feature/*, fix/*
 - `feature → main` の直接マージは禁止
 - 流れ：`staging` → 分岐 → push → Vercel Preview確認 → `staging` へ統合 → 最終確認 → `main` へ統合 → Production反映
 - `main` への直接commit/push、force push、`git reset --hard`、履歴を書き換えるrebase は行わない
+
+## バックアップ運用画面（開発・レビュー用）
+
+登録PCから取得・KeePass保管を進める段階Aの実装は tools/backup-agent/README.md を参照してください。
+現時点では本番未有効化です。独立した運用DBの正式適用手順と、実Auth・実媒体・実KeePassでの通し試験が必要です。
+隔離復元・本番切替はこの画面から実行できません。
