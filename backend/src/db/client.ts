@@ -19,6 +19,34 @@ export class DatabaseTlsConfigurationError extends Error {
   }
 }
 
+// Replaces whatever parsing or client construction threw. Node's ERR_INVALID_URL carries the whole
+// connection string in `input`, so the original error is deliberately not kept (no `cause`).
+export class DatabaseConfigurationError extends Error {
+  readonly code = 'DATABASE_CONFIG_INVALID'
+  constructor() {
+    super('DATABASE_CONFIG_INVALID')
+    this.name = 'DatabaseConfigurationError'
+  }
+}
+
+// postgres.js 3.4.9 accepts some strings with unencoded characters in the password and then treats
+// pieces of it as host, port or database name, which later connection errors would print.
+function assertUnambiguousUrl(connectionString: string): void {
+  const parts = /^\s*postgres(?:ql)?:\/\/[^/?#]*(.*)$/is.exec(connectionString)
+  // An "@" after the authority means "/", "?" or "#" cut the user info short.
+  if (!parts || parts[1].includes('@')) throw new DatabaseConfigurationError()
+
+  // The host part as parseUrl() in postgres.js takes it: only "/" and "?" end it (not "#"), and it
+  // starts after the FIRST "@". It is percent-decoded before being searched for "," (host list) and
+  // "/" (socket path), the latter only within a host list. If a raw "@" is still in there, part of the
+  // password is too, and a "," or "%2C" would turn that part into host names or a socket path.
+  const authority = connectionString.slice(connectionString.indexOf('://') + 3).split(/[?/]/)[0]
+  const hosts = authority.slice(authority.indexOf('@') + 1)
+  if (hosts.includes('@') && decodeURIComponent(hosts).includes(',')) {
+    throw new DatabaseConfigurationError()
+  }
+}
+
 const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+?-----END CERTIFICATE-----/g
 
 // Accepts one or more certificates and nothing else (no private key, no stray text).
@@ -43,6 +71,7 @@ function createClient(connectionString: string): postgres.Sql {
   // prepared statement survives across queries on the same logical
   // connection. Without this, queries intermittently fail with "prepared
   // statement ... does not exist" (SQLSTATE 26000).
+  assertUnambiguousUrl(connectionString)
   const pem = process.env.DATABASE_TLS_CA_PEM
   if (!pem) {
     return postgres(connectionString, { prepare: false })
@@ -74,7 +103,13 @@ export function getSql(): postgres.Sql {
     throw new DatabaseNotConfiguredError()
   }
   if (!sql) {
-    sql = createClient(connectionString)
+    try {
+      sql = createClient(connectionString)
+    } catch (err) {
+      // Only errors created in this file leave here: they carry a fixed code and nothing else.
+      if (err instanceof DatabaseTlsConfigurationError) throw err
+      throw new DatabaseConfigurationError()
+    }
   }
   return sql
 }
