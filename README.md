@@ -78,6 +78,15 @@ npm run typecheck    # tsc --noEmit
 
   frontend側（Vite）はルート直下の `.env.local` を通常どおり読み込む。
 
+### 業務DBのTLS（`DATABASE_TLS_CA_PEM`）
+
+Supabaseの業務DBへ接続する環境では、そのプロジェクトの公開CA（Dashboard → Database Settings → SSL Configuration）を `DATABASE_TLS_CA_PEM` に設定する。
+
+- 設定すると、`DATABASE_URL` の `sslmode`（`disable`・`require`等）に関係なく、指定CAによる証明書検証とホスト名検証を行う。接続先は単一のDNSホスト名に限る（IPアドレス不可）。
+- PEMが不正なら `DATABASE_TLS_CA_INVALID`、ホスト指定が対象外なら `DATABASE_TLS_HOST_UNSUPPORTED` で接続しない。
+- 未設定（空）の場合は従来どおり接続URLの指定に従う。この場合の `sslmode=require` は証明書を検証しないので、Supabaseに接続する環境では必ず設定する。
+- 運用DB（バックアップ用）の `BACKUP_CONTROL_TLS_CA_PEM` とは別の設定で、相互に流用しない。
+
 ## Supabase
 
 認証（Auth）用のSupabaseプロジェクトとして `SOBAE-WORKS-CONSOLE-STAGING` が既に存在する。これは本体 Sobae_Works とは別の、Console専用プロジェクト（DBは共有しない。ログインアカウント／Auth設定のみ）。
