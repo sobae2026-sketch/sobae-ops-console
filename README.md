@@ -10,7 +10,11 @@ Sobae Works運営側向けの契約事業所ライフサイクル管理コンソ
 sobae-ops-console/
 ├── frontend/   # React + Vite + TypeScript（管理コンソールGUI）
 ├── backend/    # Hono + TypeScript + Zod（Ops API Server）
-└── sql/        # DBマイグレーション・SECURITY DEFINER関数（未実装）
+└── sql/        # DBマイグレーション・SECURITY DEFINER関数
+    └── backup-control/  # Console専用の運用DB（業務DBとは別系列）
+tools/
+├── backup-control-safe/  # 運用DB専用の適用runner
+└── backup-agent/         # 登録PCのバックアップヘルパー
 ```
 
 ## 必要環境

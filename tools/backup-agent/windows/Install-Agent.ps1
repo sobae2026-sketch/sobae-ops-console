@@ -1,6 +1,20 @@
 ﻿param([string]$ConfigPath,[string]$ReviewedCommit,[switch]$Run)
 $ErrorActionPreference='Stop'
-if(-not $Run){Write-Host 'レビュー済みcommitと設定で、本人が-Runを指定したときだけPCへ導入します。現在は変更しません。';return}
+if(-not $Run){
+ # 既定は点検のみ。ファイル・レジストリ・接続は一切変更しない。
+ Write-Host 'レビュー済みcommitと設定で、本人が-Runを指定したときだけPCへ導入します。現在は変更しません。'
+ $probe=Get-Command node.exe -ErrorAction SilentlyContinue
+ if(-not $probe){Write-Host 'NODE_24_REQUIRED';return}
+ $arguments=@(Join-Path $PSScriptRoot '..\src\preflight.mjs')
+ if($ConfigPath){$arguments+=$ConfigPath}
+ & $probe.Source @arguments
+ return
+}
+# 呼出し元のPSModulePathに依存せず、このPowerShell本体の標準モジュールを使う。環境変数は変更しない。
+if($PSVersionTable.PSEdition-cne 'Desktop'){throw 'WINDOWS_POWERSHELL_51_REQUIRED'}
+foreach($module in 'Microsoft.PowerShell.Utility','Microsoft.PowerShell.Management','Microsoft.PowerShell.Security'){
+ Import-Module (Join-Path $PSHOME ('Modules\'+$module)) -ErrorAction Stop
+}
 if($ReviewedCommit-cnotmatch '^[0-9a-f]{40}$'){throw 'REVIEWED_COMMIT_REQUIRED'}
 $repository=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 $head=(& git.exe -C $repository rev-parse HEAD).Trim()
@@ -14,9 +28,16 @@ if((& $node --version)-notmatch '^v24\.'){throw 'NODE_24_REQUIRED'}
 & $node (Join-Path $PSScriptRoot '..\src\agent.mjs') --validate-config $ConfigPath
 if($LASTEXITCODE-ne 0){throw 'AGENT_CONFIGURATION_REJECTED'}
 $root=Join-Path $env:LOCALAPPDATA 'SobaeWorks\BackupAgent'
-if(Test-Path -LiteralPath $root){throw 'AGENT_INSTALLATION_ALREADY_EXISTS'}
 $registry='HKCU:\Software\Classes\sobae-backup'
+if(Test-Path -LiteralPath $root){
+ # 途中で止まった導入は上書きも削除もしない。扱いはREADMEの「導入が途中で止まった場合」。URI登録は最後の工程。
+ if(-not((Test-Path -LiteralPath (Join-Path $root 'installation.json'))-and(Test-Path -LiteralPath ($registry+'\shell\open\command')))){throw 'AGENT_INSTALLATION_INCOMPLETE'}
+ throw 'AGENT_INSTALLATION_ALREADY_EXISTS'
+}
 if(Test-Path -LiteralPath $registry){throw 'PROTOCOL_ALREADY_REGISTERED'}
+# 何かを作る前に、実際の起動経路(Node→Windows PowerShell)でモジュールと固定エンジンを点検する。
+& $node (Join-Path $PSScriptRoot '..\src\preflight.mjs') $ConfigPath
+if($LASTEXITCODE-ne 0){throw 'AGENT_PREFLIGHT_FAILED'}
 [void][IO.Directory]::CreateDirectory($root)
 $acl=New-Object Security.AccessControl.DirectorySecurity
 $acl.SetAccessRuleProtection($true,$false)

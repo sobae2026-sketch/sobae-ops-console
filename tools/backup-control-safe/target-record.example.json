@@ -1,0 +1,9 @@
+{
+  "environment": "staging",
+  "project_ref": "tbpsvdchvedykufahwgy",
+  "auth_issuer": "https://tbpsvdchvedykufahwgy.supabase.co/auth/v1",
+  "auth_anchor_user_id": "REPLACE-WITH-USER-UID-READ-FROM-THE-DASHBOARD-OF-THIS-PROJECT",
+  "source": "supabase-dashboard",
+  "confirmed_by": "REPLACE",
+  "confirmed_at": "YYYY-MM-DD"
+}
