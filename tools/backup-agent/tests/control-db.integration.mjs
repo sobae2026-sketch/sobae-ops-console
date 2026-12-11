@@ -2,18 +2,14 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {readFile,mkdir,writeFile} from 'node:fs/promises'
-import {createRequire} from 'node:module'
 import {resolve,join} from 'node:path'
-const require=createRequire(new URL('../../../backend/package.json',import.meta.url))
-const postgres=require('postgres')
+import {fileURLToPath} from 'node:url'
+// The database is set up only through the formal runner (init, bootstrap, set-operator, set-capture).
+import {dockerBaseline,preparePlatform,startLocalPostgres,postgres} from '../../backup-control-safe/tests/local-pg.mjs'
 if(process.argv.length!==4||process.argv[2]!=='--run-local-docker'){console.error('EXPLICIT_LOCAL_DOCKER_FLAG_AND_NEW_OUTPUT_REQUIRED');process.exit(2)}
 const out=resolve(process.argv[3]);await mkdir(out,{recursive:false})
-const id='cp-'+randomUUID().replaceAll('-','').slice(0,16),label='sobae.backup.test='+id
-const dock=(args)=>{const r=spawnSync('docker',args,{encoding:'utf8',windowsHide:true,timeout:90000});if(r.status!==0)throw new Error('DOCKER_COMMAND_FAILED');return r.stdout.trim()}
-const baseline=()=>dock(['ps','-a','--no-trunc','--format','{{.ID}} {{.State}}']).split('\n').filter(Boolean).sort()
-const endpoint=dock(['context','inspect','--format','{{(index .Endpoints "docker").Host}}'])
-if(!endpoint.startsWith('npipe://')||process.env.DOCKER_HOST)throw new Error('LOCAL_DOCKER_REQUIRED')
-const before=baseline(),results=[],resources={}
+const results=[]
+let pg,resources={}
 let admin,api,api2,browserConfig,fixtureCa
 const priorPath=process.env.BACKUP_TEST_PRE_CORRECTION_SQL
 let priorAgentProcedure
@@ -26,6 +22,7 @@ if(priorPath){
 }
 const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',V='33333333-3333-4333-8333-333333333333'
 const project='isolated-backup-test',hash='a'.repeat(64)
+const RUNTIME_PASSWORD='Runtime-Synthetic-Password-01'
 const op=(user,aal,command,input)=>api.unsafe('call backup_control.proc_operator_command($1,$2::uuid,$3,$4,$5::jsonb,null)',[project,user,aal,command,api.json(input)]).then(x=>x[0].p_result)
 const agent=(token,command,input,client=api)=>client.unsafe('call backup_control.proc_agent_command($1,$2,$3,$4::jsonb,null)',[project,command,token,client.json(input)]).then(x=>x[0].p_result)
 const reject=async(p,code)=>{await assert.rejects(p,e=>e.message===code)}
@@ -102,14 +99,15 @@ scenario('disabled_operator_cannot_use_device',async()=>{const j=(await op(B,'aa
 scenario('direct_table_read_denied',async()=>{await assert.rejects(api.unsafe('select * from backup_control.operators'),e=>e.code==='42501')})
 scenario('direct_table_write_denied',async()=>{await assert.rejects(api.unsafe('update backup_control.operators set enabled=true'),e=>e.code==='42501')})
 scenario('superuser_runtime_rejected',()=>reject(admin.unsafe('select backup_control.fn_overview($1,$2::uuid)',[project,A]),'CONTROL_RUNTIME_ROLE_REJECTED'))
-scenario('internal_functions_not_executable',async()=>{const r=await admin.unsafe("select has_function_privilege('local_backup_api','backup_control.fn_require_operator(text,uuid,text,text)','EXECUTE') allowed");assert.equal(r[0].allowed,false)})
-scenario('all_metadata_tables_force_rls',async()=>{const r=await admin.unsafe("select count(*)::int total,bool_and(relrowsecurity and relforcerowsecurity) protected from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='backup_control' and c.relkind='r'");assert.equal(r[0].total,7);assert.equal(r[0].protected,true)})
+scenario('internal_functions_not_executable',async()=>{const r=await admin.unsafe("select has_function_privilege('sobae_backup_control_executor','backup_control.fn_require_operator(text,uuid,text,text)','EXECUTE') allowed");assert.equal(r[0].allowed,false)})
+scenario('all_metadata_tables_force_rls',async()=>{const r=await admin.unsafe("select count(*)::int total,bool_and(relrowsecurity and relforcerowsecurity) protected from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='backup_control' and c.relkind='r'");assert.equal(r[0].total,8);assert.equal(r[0].protected,true)})
 scenario('auth_user_deletion_revokes_devices_and_preserves_history',async()=>{
  await admin.unsafe("create role local_auth_admin login nosuperuser nocreatedb nocreaterole noreplication nobypassrls; grant usage on schema auth to local_auth_admin; grant select,delete on auth.users to local_auth_admin")
+ await admin.unsafe("alter role local_auth_admin password '"+pg.password+"'")
  const connection=await admin.unsafe("select inet_server_addr() address,inet_server_port() port")
  void connection
  const base=api.options
- const auth=postgres({host:base.host[0],port:base.port[0],database:'postgres',username:'local_auth_admin',ssl:false,prepare:false,max:1})
+ const auth=postgres({host:base.host[0],port:base.port[0],database:'postgres',username:'local_auth_admin',password:pg.password,ssl:false,prepare:false,max:1})
  try{await auth.unsafe('delete from auth.users where id=$1',[B])}finally{await auth.end({timeout:5})}
  assert.equal((await admin.unsafe('select count(*)::int n from backup_control.devices where user_id=$1',[B]))[0].n,0)
  assert.ok((await admin.unsafe('select count(*)::int n from backup_control.jobs where user_id=$1',[B]))[0].n>0)
@@ -123,37 +121,38 @@ await writeFile(join(out,'PLAN.json'),JSON.stringify(plans.map(x=>x.name),null,2
 await writeFile(join(out,'HARNESS_FIXED.mjs'),await readFile(new URL(import.meta.url)))
 await writeFile(join(out,'MIGRATION_FIXED.sql'),migration)
 let fatal=null,cleanup=true
+const runnerTool=fileURLToPath(new URL('../../backup-control-safe/',import.meta.url))
+const targets=JSON.parse(await readFile(join(runnerTool,'targets.json'),'utf8'))
+const recordPath=join(out,'TARGET_RECORD.json')
+await writeFile(recordPath,JSON.stringify({environment:'local',project_ref:project,auth_issuer:'https://'+project+'.supabase.co/auth/v1',auth_anchor_user_id:A,source:'supabase-dashboard',confirmed_by:'synthetic',confirmed_at:'2026-12-10'}))
+const runner=(command,...args)=>{
+ const env={...process.env,BACKUP_CONTROL_ADMIN_DATABASE_URL:'postgresql://platform_admin:'+pg.password+'@localhost:'+pg.port+'/postgres?sslmode=verify-full',
+  BACKUP_CONTROL_TLS_CA_PEM:pg.certificates.server.ca,BACKUP_CONTROL_LOCAL_AUTOTEST:'1',BACKUP_CONTROL_LOCAL_AUTOTEST_PASSWORD:RUNTIME_PASSWORD}
+ const r=spawnSync(process.execPath,['--import','tsx','src/cli.ts',command,'--environment=local','--target-record='+recordPath,...args],{cwd:runnerTool,env,encoding:'utf8',windowsHide:true,timeout:60000})
+ const value=JSON.parse(r.stdout.trim().split('\n').pop())
+ if(r.status!==0||value.ok!==true){console.log(r.stdout);throw new Error('RUNNER_FAILED')}
+ return value
+}
+const before=dockerBaseline()
 try{
- resources.network=dock(['network','create','--label',label,id+'-net'])
- resources.volume=id+'-data';dock(['volume','create','--label',label,resources.volume])
- resources.container=dock(['create','--name',id,'--label',label,'--network',resources.network,'-p','127.0.0.1::5432','-e','POSTGRES_HOST_AUTH_METHOD=trust','--mount','type=volume,source='+resources.volume+',target=/var/lib/postgresql/data','postgres:17.6-bookworm'])
- assert.match(resources.container,/^[a-f0-9]{64}$/);dock(['start',resources.container])
- let ready=false;for(let i=0;i<40;i++){const p=spawnSync('docker',['exec',resources.container,'pg_isready','-U','postgres','-q'],{windowsHide:true});if(p.status===0){ready=true;break}await new Promise(r=>setTimeout(r,500))}
- assert.ok(ready)
- const ports=JSON.parse(dock(['inspect',resources.container,'--format','{{json .NetworkSettings.Ports}}']))['5432/tcp']
- assert.equal(ports.length,1);assert.equal(ports[0].HostIp,'127.0.0.1')
- const config={host:'127.0.0.1',port:Number(ports[0].HostPort),database:'postgres',ssl:false,max:3,prepare:false,connect_timeout:5}
- admin=postgres({...config,username:'postgres'})
- let connected=false;for(let i=0;i<30;i++){try{await admin.unsafe('select 1');connected=true;break}catch(e){if(e.code!=='57P03')throw e;await new Promise(r=>setTimeout(r,300))}}assert.ok(connected)
- await admin.unsafe("create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role")
- await admin.unsafe('insert into auth.users values ($1),($2),($3)',[A,B,V])
- await admin.begin(async sql=>{await sql.unsafe(migration)})
- await admin.unsafe("create role local_backup_api login nosuperuser nocreatedb nocreaterole noreplication nobypassrls; grant sobae_backup_control_api to local_backup_api with inherit true")
- await admin.unsafe('insert into backup_control.binding(project_ref,database_id,package_id,package_sha256,capture_enabled) values ($1,$2,$3,$4,true)',[project,randomUUID(),'fixture-engine',hash])
- await admin.unsafe("insert into backup_control.operators(user_id,capabilities) values ($1,array['view','capture','devices']),($2,array['view','capture','devices']),($3,array['view'])",[A,B,V])
- api=postgres({...config,username:'local_backup_api'});api2=postgres({...config,username:'local_backup_api'})
- if(process.env.BACKUP_BROWSER_TEST==='1'){const {setupFixtureTls}=await import('./browser-flow.mjs');fixtureCa=await setupFixtureTls({container:resources.container,out,admin,dock});browserConfig=config;await writeFile(join(out,'BROWSER_HARNESS_FIXED.mjs'),await readFile(new URL('./browser-flow.mjs',import.meta.url)))}
+ pg=await startLocalPostgres(out)
+ resources={container:pg.container}
+ await preparePlatform(pg,[A,B,V])
+ admin=pg.root
+ runner('init','--plan='+runner('plan').plan)
+ runner('bootstrap','--operator-user-id='+A,'--capabilities=view,capture,devices')
+ runner('set-operator','--operator-user-id='+B,'--capabilities=view,capture,devices')
+ runner('set-operator','--operator-user-id='+V,'--capabilities=view')
+ runner('set-capture','--capture=enabled')
+ assert.equal((await admin.unsafe('select database_id::text d from backup_control.binding'))[0].d,targets.local.source.database_id)
+ api=pg.connect('sobae_backup_control_executor',RUNTIME_PASSWORD);api2=pg.connect('sobae_backup_control_executor',RUNTIME_PASSWORD)
+ if(process.env.BACKUP_BROWSER_TEST==='1'){browserConfig={port:pg.port,password:RUNTIME_PASSWORD};fixtureCa=pg.certificates.server.ca;await writeFile(join(out,'BROWSER_HARNESS_FIXED.mjs'),await readFile(new URL('./browser-flow.mjs',import.meta.url)))}
  for(const p of plans){console.log('CASE '+p.name);try{if(p.name==='browser_operator_api_database_roundtrip'){await p.run()}else{await Promise.race([p.run(),new Promise((_,reject)=>{const timer=setTimeout(()=>reject(new Error('TEST_CASE_TIMEOUT')),10000);timer.unref()})])};results.push({name:p.name,ok:true})}catch(e){results.push({name:p.name,ok:false,code:typeof e?.message==='string'&&/^[A-Z_]{3,80}$/.test(e.message)?e.message:e.name});console.log('FAILED '+p.name+' '+(e.code??e.name));}}
+ runner('set-capture','--capture=disabled');runner('verify')
 }catch(e){fatal={code:typeof e?.message==='string'&&/^[A-Z_]{3,80}$/.test(e.message)?e.message:'TEST_SETUP_FAILED',name:e.name};console.log('SETUP_FAILED '+(e.code??e.name)+' '+String(e.message).slice(0,160))}
 finally{
- for(const sql of [api,api2,admin])if(sql)try{await sql.end({timeout:5})}catch{cleanup=false}
- if(resources.container)try{
-  assert.equal(dock(['inspect',resources.container,'--format','{{index .Config.Labels "sobae.backup.test"}}']),id)
-  dock(['stop','--timeout','10',resources.container]);assert.equal(dock(['inspect',resources.container,'--format','{{.State.Running}}']),'false');dock(['rm',resources.container])
- }catch{cleanup=false}
- if(resources.volume)try{assert.equal(dock(['volume','inspect',resources.volume,'--format','{{index .Labels "sobae.backup.test"}}']),id);dock(['volume','rm',resources.volume])}catch{cleanup=false}
- if(resources.network)try{assert.equal(dock(['network','inspect',resources.network,'--format','{{index .Labels "sobae.backup.test"}}']),id);dock(['network','rm',resources.network])}catch{cleanup=false}
- try{assert.deepEqual(baseline(),before)}catch{cleanup=false}
+ if(pg)try{await pg.stop()}catch{cleanup=false}
+ try{assert.deepEqual(dockerBaseline(),before)}catch{cleanup=false}
 }
 const summary={expected:plans.length,executed:results.length,passed:results.filter(x=>x.ok===true).length,failed:results.filter(x=>x.ok!==true).length,fatal,cleanup,resources,migration_sha256:createHash('sha256').update(migration).digest('hex'),results}
 await writeFile(join(out,'RESULTS.json'),JSON.stringify(summary,null,2))

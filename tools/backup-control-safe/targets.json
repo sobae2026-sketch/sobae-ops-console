@@ -1,0 +1,23 @@
+{
+ "local": {
+  "project_ref": "isolated-backup-test",
+  "control_database_id": "b1883bfc-16e9-4f77-8e5f-00cb5f2b6bcf",
+  "writes_enabled": true,
+  "capture_allowed": true,
+  "source": { "database_id": "00000000-0000-4000-8000-000000000001", "package_id": "fixture-engine", "package_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+ },
+ "staging": {
+  "project_ref": "tbpsvdchvedykufahwgy",
+  "control_database_id": "77596aa0-deb6-4796-a623-0787f22677ce",
+  "writes_enabled": true,
+  "capture_allowed": false,
+  "source": { "database_id": "2733ae17-335b-4bf0-ac42-34cf5be92c5d", "package_id": "capture-disabled", "package_sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+ },
+ "production": {
+  "project_ref": "ijaytypfodbfxnhhsxmt",
+  "control_database_id": "fd29d070-473d-44e6-9486-718b768290b5",
+  "writes_enabled": false,
+  "capture_allowed": true,
+  "source": { "database_id": "b898ff74-5941-5a52-b6a9-814d886dd852", "package_id": "routine-k1", "package_sha256": "d88fbe6e2be2d5233b2bf4a88221e0da571ecae4f48f10ad9f40f84343361316" }
+ }
+}

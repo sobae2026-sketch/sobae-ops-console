@@ -1,0 +1,4 @@
+# The runner records the SHA-256 of these files: keep the bytes identical on every checkout.
+sql/backup-control/migrations/*.sql text eol=lf
+tools/backup-control-safe/sql/*.sql text eol=lf
+tools/backup-control-safe/catalog/*.json text eol=lf

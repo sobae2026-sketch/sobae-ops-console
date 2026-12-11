@@ -1,28 +1,10 @@
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
-import {spawn,spawnSync} from 'node:child_process'
-import {readFile,writeFile,mkdir,unlink,rm,lstat,readdir} from 'node:fs/promises'
+import {spawn} from 'node:child_process'
+import {writeFile,mkdir,rm,lstat,readdir} from 'node:fs/promises'
 import {join,resolve,sep} from 'node:path'
 import {createRequire} from 'node:module'
 import {generateKeyPairSync,sign,verify,randomUUID,createHash} from 'node:crypto'
-export async function setupFixtureTls({container,out,admin,dock}){
- const dir=join(out,'private');await mkdir(dir)
- const key=join(dir,'server.key'),cert=join(out,'server.crt')
- const exe=process.env.BACKUP_TEST_OPENSSL
- if(!exe)throw new Error('TEST_OPENSSL_REQUIRED')
- const result=spawnSync(exe,['req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1,DNS:localhost'],{encoding:'utf8',windowsHide:true,timeout:20000})
- assert.equal(result.status,0)
- try{
-  dock(['cp',key,container+':/tmp/backup-test.key']);dock(['cp',cert,container+':/tmp/backup-test.crt'])
-  dock(['exec',container,'chown','postgres:postgres','/tmp/backup-test.key','/tmp/backup-test.crt'])
-  dock(['exec',container,'chmod','600','/tmp/backup-test.key'])
-  await admin.unsafe("alter system set ssl_cert_file='/tmp/backup-test.crt'")
-  await admin.unsafe("alter system set ssl_key_file='/tmp/backup-test.key'")
-  await admin.unsafe("alter system set ssl='on'")
-  await admin.unsafe('select pg_reload_conf()')
-  return await readFile(cert,'utf8')
- }finally{await unlink(key)}
-}
 const cases=['real_browser_synthetic_login','backup_screen_reads_control_db','mfa_ui_before_pair','enroll_endpoint_creates_device','registered_device_appears_in_screen','screen_creates_bound_job','agent_claim_and_replay_refusal','agent_events_reflect_in_screen','unauthorized_direct_api_refused','desktop_and_mobile_render','L6_review_status_visible','L1_running_resume_link','L6_disabled_policy_reason','L7_cancel_unverified_enrollment','L7_reenroll_after_cancel','L7_existing_pending_can_be_cancelled']
 async function ensureNoLinks(root){for(const n of await readdir(root)){const p=join(root,n),s=await lstat(p);if(s.isSymbolicLink())throw new Error('TEST_PROFILE_LINK');if(s.isDirectory())await ensureNoLinks(p)}}
 export async function runBrowserFlow({admin,config,ca,out,project,user,viewer}){
@@ -77,7 +59,7 @@ export async function runBrowserFlow({admin,config,ca,out,project,user,viewer}){
   const port=await freePort();frontendOrigin='http://127.0.0.1:'+port
   process.env.SUPABASE_URL=provider;process.env.SUPABASE_SECRET_KEY='synthetic-secret-key'
   process.env.ALLOWED_ORIGIN=frontendOrigin;process.env.BACKUP_CONTROL_PROJECT_REF=project
-  process.env.BACKUP_CONTROL_DATABASE_URL='postgresql://local_backup_api@127.0.0.1:'+config.port+'/postgres?sslmode=verify-full'
+  process.env.BACKUP_CONTROL_DATABASE_URL='postgresql://sobae_backup_control_executor:'+config.password+'@localhost:'+config.port+'/postgres?sslmode=verify-full'
   process.env.BACKUP_CONTROL_TLS_CA_PEM=ca;delete process.env.DATABASE_URL;delete process.env.ADMIN_DATABASE_URL
   globalThis.fetch=async(input,init)=>{
    const url=typeof input==='string'?input:input instanceof URL?input.href:input.url

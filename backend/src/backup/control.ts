@@ -1,5 +1,6 @@
 import postgres from 'postgres'
 import { identityFromVerifiedClaims } from './identity.js'
+import { ControlConnectionError, parseControlConnection } from './connection.js'
 import type { Context } from 'hono'
 import { getAdminClient, type AuthVariables } from '../auth/middleware.js'
 
@@ -23,19 +24,19 @@ export function safeBackupError(error: unknown): BackupError {
 export function parseControlConfiguration(env:NodeJS.ProcessEnv) {
   const url=env.BACKUP_CONTROL_DATABASE_URL, project=env.BACKUP_CONTROL_PROJECT_REF, authUrl=env.SUPABASE_URL
   if (!url || !project || !authUrl) throw new BackupError('BACKUP_CONTROL_NOT_CONFIGURED',503)
-  let auth:URL,db:URL
-  try { auth=new URL(authUrl);db=new URL(url) } catch { throw new BackupError('BACKUP_CONTROL_NOT_CONFIGURED',503) }
+  let auth:URL
+  try { auth=new URL(authUrl) } catch { throw new BackupError('BACKUP_CONTROL_NOT_CONFIGURED',503) }
   if (auth.protocol!=='https:' || auth.hostname!==project+'.supabase.co' || auth.username || auth.password || auth.search || auth.hash
-    || !['postgres:','postgresql:'].includes(db.protocol) || db.searchParams.getAll('sslmode').length!==1
-    || db.searchParams.get('sslmode')!=='verify-full' || db.hash || url===env.DATABASE_URL)
+    || url===env.DATABASE_URL)
     throw new BackupError('CONTROL_BINDING_MISMATCH',503)
-  return {url,project,ca:env.BACKUP_CONTROL_TLS_CA_PEM}
+  // Errors from here on carry a fixed code only; the URL and the PEM are never attached.
+  try { return {project,connection:parseControlConnection(url,env.BACKUP_CONTROL_TLS_CA_PEM,project)} }
+  catch (error) { throw new BackupError(error instanceof ControlConnectionError?error.code:'CONTROL_BINDING_MISMATCH',503) }
 }
 let connection:postgres.Sql|undefined
 function controlConnection() {
   const config=parseControlConfiguration(process.env)
-  connection??=postgres(config.url,{prepare:false,max:3,connect_timeout:10,idle_timeout:20,
-    ssl:{rejectUnauthorized:true,...(config.ca?{ca:config.ca}:{})}})
+  connection??=postgres({...config.connection,prepare:false,max:3,connect_timeout:10,idle_timeout:20,onnotice:()=>{}})
   return {sql:connection,project:config.project}
 }
 export async function operatorIdentity(c:Context<{Variables:AuthVariables}>) {

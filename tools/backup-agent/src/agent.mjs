@@ -10,9 +10,17 @@ const powershell=join(process.env.WINDIR??'C:\\Windows','System32','WindowsPower
 const readJson=async p=>{const path=await assertPlainPath(p);if((await stat(path)).size>65536)throw new AgentError('AGENT_NATIVE_RESULT_INVALID');return JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''))}
 const exists=async p=>{try{await stat(p);return true}catch(e){if(e.code==='ENOENT')return false;throw e}}
 const writeNew=async(p,x)=>writeFile(await assertPlainPath(p),JSON.stringify(x,null,2),{flag:'wx',mode:0o600})
+// Windows PowerShell 5.1 started from Node inherits PSModulePath. Modules of the same name from
+// another PowerShell found there make Get-FileHash and others fail to load. The child, and only the
+// child, gets the module folder that ships with Windows PowerShell; nothing persistent is changed.
+export function nativeEnvironment(env=process.env){
+ const child=Object.fromEntries(Object.entries(env).filter(([name])=>name.toLowerCase()!=='psmodulepath'))
+ child.PSModulePath=join(env.SystemRoot??env.WINDIR??'C:\\Windows','System32','WindowsPowerShell','v1.0','Modules')
+ return child
+}
 export async function native(script,args=[],{input='',collect=false}={}){
  return new Promise((resolvePromise,reject)=>{
-  const child=spawn(powershell,['-NoProfile','-STA','-File',join(windows,script),...args],{windowsHide:true,stdio:['pipe',collect?'pipe':'ignore','ignore']})
+  const child=spawn(powershell,['-NoProfile','-STA','-File',join(windows,script),...args],{windowsHide:true,stdio:['pipe',collect?'pipe':'ignore','ignore'],env:nativeEnvironment()})
   const chunks=[];let size=0
   if(collect)child.stdout.on('data',b=>{size+=b.length;if(size>8192){child.kill();reject(new AgentError('AGENT_NATIVE_RESULT_INVALID'))}else chunks.push(b)})
   child.once('error',()=>reject(new AgentError('AGENT_NATIVE_START_FAILED')))

@@ -68,7 +68,7 @@ if ($extractExit -ne 0) { throw '展開検査が失敗しました。ファイ�
 
 - 依存: Windows PowerShell 5.1 と、Windows標準の .NET Framework（System.IO.Compression）。Node.js、PostgreSQL、KeePass以外の追加ソフトは展開には不要です。パックを取り出すためのKeePassXCと、保管庫を開く手段は別に必要です。
 - 元の場所: このリポジトリの tools/backup-agent/windows/pack-command.ps1、tools/backup-agent/windows/BackupPack.psm1、tools/backup-agent/RECOVERY_KIT.sha256。3件を1つのフォルダーに平置きします。
-- **これは未リリースのsnapshotです。** 現在のGitのHEADには未コミットのこれらのファイルが含まれないため、そのHEADだけからは再取得できません。現時点の入手元は、この作業コピーと、レビュー用に保存した一式だけです。元PCと一緒に失わないよう、本人が一式を別の保管先に控え、manifestのSHA-256を recovery_kit_manifest_sha256 としてKeePassXCのメモ等へ記録してください。控えが無いまま元PCを失うと、この手順では入手できません。
+- **これは未公開の版です。** 3ファイルはGitに含まれますが、配布元として公開・記録する手続きは終わっていません。元PCと一緒に失わないよう、本人が一式を別の保管先に控え、manifestのSHA-256を recovery_kit_manifest_sha256 としてKeePassXCのメモ等へ記録してください。控えも取得できるリポジトリも無いまま元PCを失うと、この手順では入手できません。
 - 正式公開の時に確定して記録するもの: ConsoleリポジトリのURL、レビュー済みcommit、そのcommitのファイルから計算したRECOVERY_KIT.sha256のSHA-256、一式の配布場所と控えの保管者。改行変換でファイルのバイトが変わらないことも、公開したblobから確認します。未確定のcommit値をここには書きません。
 - 業務アプリの runner_commit（BACKUP_RECORD.json）は、DBを取得した業務アプリ側の版です。Consoleの展開ツールの版ではありません。ツールの照合には使いません。
 

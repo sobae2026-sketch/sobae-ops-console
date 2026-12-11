@@ -1,6 +1,6 @@
 # Consoleから使う登録PCヘルパー（段階A）
 
-この版は独立レビュー用の実装です。クラウドへの適用、PCへの導入、実バックアップの取得、実KeePassXCでの通し確認は行っていません。設定例は無効です。現在の週1回の手動運用は継続してください。
+この版はレビュー前の実装です。クラウドへの適用、PCへの導入、実バックアップの取得、実KeePassXCでの通し確認は行っていません。設定例は無効です。現在の週1回の手動運用は継続してください。
 
 Consoleで明示的に許可した操作者がMFAを確認し、自分の登録PCを選んで取得要求を作ります。PCでは本人の確認後に、固定した既存取得エンジンを実行します。DBの接続URL、dump、KeePassの保管庫やパスワードはConsoleへ送りません。Console側へ送るのはジョブ、日時、版、サイズ、hashなどの許可したメタデータです。
 
@@ -28,15 +28,46 @@ Consoleで明示的に許可した操作者がMFAを確認し、自分の登録P
 
 ## 導入前の必須条件
 
-1. 別担当がこの差分をレビューします。stage/commit/pushと実環境への適用は、この実装作業に含めていません。
-2. sql/backup-control/README.md の独立した運用DBの識別・正式適用runner・最小権限LOGIN・初回操作者登録・秘密情報の保管手順を確定します。既存の業務DB向けConsole runnerは使いません。クラウドへSQLを手動貼付けしません。
-3. Console Authの実TOTP、実HTTPS、独立した運用DBで、対象project・APIの接続ロール・operator権限を確認します。bindingのcapture_enabledは初期値falseです。
-4. レビュー済みcommitのクリーンなコピーと、本人が作った設定を用意します。config.example.json の enabled=false と無効ホストは、そのままでは実行できません。
-5. 本人がWindows端末上でInstall-Agent.ps1へ -Run、設定パス、レビュー済みcommitを指定します。引数なしのスクリプトは何も導入しません。現在の未コミット状態では導入できません。
-6. ConsoleでMFA確認後にPC登録票を発行し、導入先の Register PC.lnk で入力します。保管庫やDB URLはこの登録票ではありません。
-7. 最初は合成データと試験用保管庫で、実取得・手動添付・世代コピー・取り出し・中断再開を本人立会いで通します。その後で週次運用へ切り替えます。
+1. 別担当のレビューを終え、取り込まれたcommitを使います。
+2. 運用DBは [sql/backup-control/README.md](../../sql/backup-control/README.md) の順で適用します。対象環境の実TOTP・実HTTPS・operator権限を確認します。取得可否の初期値は無効です。
+3. レビュー済みcommitのcleanなコピーと、本人が作った設定を用意します。config.example.json の enabled=false と無効ホストは、そのままでは導入できません。serverOrigin はConsoleの画面ではなく**backendのHTTPS origin**です。
 
-設定、レジストリ登録、端末資格情報はローカルユーザー配下です。共有PCや管理者から保護する境界ではありません。設定や既存エンジンの構成を変えた場合は、再レビューと再検証が必要です。既存インストールへの上書き更新や自動アップデートは未実装です。
+## このPCは本番専用
+
+固定エンジン（routine-k1）の取得元はProductionに固定されています。このPCのヘルパーはProduction用としてだけ導入します。Stagingとの切替や上書き導入の経路はなく、導入済みのPCでは Install-Agent.ps1 が拒否します。Staging向けにUUIDだけを書き換えて使わないでください。
+
+## 導入の手順（本人が実行）
+
+1. 点検だけを行います（何も作らず、接続もしません）。Windows PowerShell 5.1 で:
+
+   `powershell -NoProfile -File tools\backup-agent\windows\Install-Agent.ps1 -ConfigPath <設定>`
+
+   出力の ready が true になるまで進みません。Node 24、子プロセスのPowerShellで標準モジュールが使えるか、設定、固定エンジンのhash、導入先とURIの衝突を表示します。設定を指定すると固定エンジンのファイル（config.jsonを含む）を読んで照合します。
+2. 導入します: 同じコマンドに `-Run -ReviewedCommit <40桁>` を足します。
+3. ConsoleでMFA確認後にPC登録票を発行し、導入先の Register PC.lnk で入力します。
+4. 本人立会いで、合成データと試験用保管庫を使って取得・添付・世代コピー・取り出し・中断再開を通します。その後で週次運用へ切り替えます。
+
+ヘルパーが起動するWindows PowerShellには、Windows標準のモジュールの場所だけを渡します（別のPowerShellのモジュールが混ざると Get-FileHash などが失敗するため）。PCの環境変数は変更しません。
+
+### 点検・導入の停止コード
+
+| コード | 意味と対処 |
+| --- | --- |
+| NODE_24_REQUIRED / WINDOWS_POWERSHELL_51_REQUIRED | 版を合わせる |
+| NATIVE_POWERSHELL_FAILED / NATIVE_MODULES_UNAVAILABLE | 子PowerShellで標準モジュールが使えない。導入しない |
+| AGENT_UNSAFE_ENVIRONMENT | NODE_OPTIONS や TLS検証の無効化を外した端末で実行する |
+| ENABLED_CONFIGURATION_REQUIRED / SERVER_ORIGIN_PLACEHOLDER / AGENT_CONFIG_* | 設定を直す |
+| AGENT_ENGINE_CHANGED / AGENT_DATABASE_POLICY_MISMATCH | 固定エンジンか設定が違う。エンジンを編集しない |
+| AGENT_INSTALLATION_ALREADY_EXISTS / PROTOCOL_ALREADY_REGISTERED | 導入済み、または別の登録がある。上書きしない |
+| AGENT_INSTALLATION_INCOMPLETE | 下の手順 |
+
+### 導入が途中で止まった場合
+
+自動では削除も上書きもしません。ヘルパーの処理が動いていないことを確認し、点検の destination と uri を記録します。URI登録は最後の工程なので、ファイルだけが残った状態は未完了です。%LOCALAPPDATA%\SobaeWorks\BackupAgent は削除せず別の名前へ変えて保管します。uri が absent でない場合は登録内容を確認してから本人が判断します。端末を登録済みなら、Consoleでその端末を取り消します。
+
+停止するときは、Consoleで端末を取り消し、必要なら取得を無効にします。
+
+設定、レジストリ登録、端末資格情報はローカルユーザー配下です。共有PCや管理者から保護する境界ではありません。設定や固定エンジンを変えた場合は、再レビューと再検証が必要です。既存の導入への上書き更新と自動アップデートは未実装です。
 
 ## 非接続の検証
 
@@ -44,13 +75,13 @@ Consoleで明示的に許可した操作者がMFAを確認し、自分の登録P
 - backend: npm --prefix backend run typecheck / lint
 - frontend: npm --prefix frontend run build / lint
 - Auth: node --import ./backend/node_modules/tsx/dist/loader.mjs --test backend/tests/backup-auth.test.ts backend/tests/backup-mfa-enrollment.test.ts
-- PCとパック: node --test tools/backup-agent/tests/protocol.test.mjs tools/backup-agent/tests/pack.test.mjs
+- PCとパック: node --test tools/backup-agent/tests/protocol.test.mjs tools/backup-agent/tests/pack.test.mjs tools/backup-agent/tests/preflight.test.mjs
 
 pack.testはWindows PowerShellで合成ファイルの生成・展開・破損検出を行います。protocol.testは外部APIと取得I/Oを模擬しますが、DPAPIの試験はWindows本体を使います。
 
 native-adapter.integration.mjsは --engine-snapshot と固定した既存エンジンのコードパスを明示したときだけ動きます。通常の保管工程、既存エンジンの世代コピー・旧03/04と、新PowerShellの中断再開・整理を実行します。ただし対話・OS起動・取得・媒体観測は合成スタブ、保管庫はダミーバイトです。実D、実DB、実KeePassXCの通し試験ではありません。
 
-control-db.integration.mjsは --run-local-docker と新しい出力先を明示した場合だけ、合成Authと専用PostgreSQL17.6でDDL・権限・ジョブを試験します。固有ラベルと完全IDの資源だけを後片付けします。ブラウザ試験は実Chromeと実UI/API/DBですが、AuthのHTTP応答とバックアップ報告は合成です。実Supabaseログインの結果とは数えません。
+control-db.integration.mjsは --run-local-docker と新しい出力先を明示した場合だけ、合成Authと専用PostgreSQL17.6で、正式runnerによる初期化・初回登録の後に権限・ジョブを試験します。固有ラベルと完全IDの資源だけを後片付けします。ブラウザ試験は実Chromeと実UI/API/DBですが、AuthのHTTP応答とバックアップ報告は合成です。実Supabaseログインの結果とは数えません。
 
 画面は本番未導入・実KeePass未検証と無効理由を表示します。MFA登録を閉じると、この画面で作った未検証因子だけを取り消し、取消不能時は未完了として残します。既存の検証済み因子や他の未検証因子は自動削除しません。取得無効化は未claimの発行済み要求にも効きますが、既に動くローカル処理を遠隔停止するものではありません。
 
