@@ -1,0 +1,10 @@
+{
+  "project_ref": "ijaytypfodbfxnhhsxmt",
+  "auth_issuer": "https://ijaytypfodbfxnhhsxmt.supabase.co/auth/v1",
+  "auth_anchor_user_id": "REPLACE_WITH_UID_FROM_THIS_PROJECT_DASHBOARD",
+  "endpoint": "REPLACE_WITH_THIS_PROJECT_SESSION_POOLER_OR_DIRECT_DNS",
+  "ca_sha256": "REPLACE_WITH_SHA256_OF_PUBLIC_CA_FILE_BYTES",
+  "source": "supabase-dashboard",
+  "confirmed_by": "REPLACE_WITH_OPERATOR",
+  "confirmed_at": "YYYY-MM-DD"
+}

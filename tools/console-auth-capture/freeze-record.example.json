@@ -1,0 +1,13 @@
+{
+  "project_ref": "ijaytypfodbfxnhhsxmt",
+  "source": "operator-change-freeze",
+  "confirmed_by": "REPLACE_WITH_OPERATOR",
+  "starts_at": "YYYY-MM-DDTHH:mm:ssZ",
+  "expires_at": "YYYY-MM-DDTHH:mm:ssZ",
+  "scopes": [
+    "auth-quiet",
+    "auth-settings",
+    "database-ddl",
+    "roles"
+  ]
+}
