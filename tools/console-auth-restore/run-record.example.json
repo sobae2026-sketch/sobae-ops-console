@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "bundle_directory": "C:\\Users\\USER\\AppData\\Local\\SobaeWorks\\ConsoleAuthBackupWork\\EXPORTED\\bundle",
+  "manifest_sha256": "REPLACE_WITH_TRUSTED_CAPTURE_64_HEX",
+  "reviewed_commit": "REPLACE_WITH_REVIEWED_COMMIT_40_HEX",
+  "image": {
+    "reference": "supabase/postgres@sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa",
+    "uid": 100,
+    "gid": 101,
+    "bin": "/nix/var/nix/profiles/default/bin"
+  },
+  "role_plan": {
+    "path": "C:\\Users\\USER\\AppData\\Local\\SobaeWorks\\ConsoleAuthBackupWork\\PLAN\\role-plan.sql",
+    "sha256": "REPLACE_WITH_REVIEWED_PLAN_64_HEX"
+  },
+  "storage_record": {
+    "path": "C:\\Users\\USER\\AppData\\Local\\SobaeWorks\\ConsoleAuthBackupWork\\STORAGE\\record.json",
+    "sha256": "REPLACE_WITH_STORAGE_RECORD_64_HEX"
+  }
+}
