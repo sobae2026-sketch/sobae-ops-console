@@ -1,0 +1,6 @@
+*.dump
+*.key
+*.keyx
+*.kdbx
+private/
+captures/
